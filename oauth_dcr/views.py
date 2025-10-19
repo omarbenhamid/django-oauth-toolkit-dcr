@@ -9,7 +9,7 @@ from django.utils.decorators import method_decorator
 from django.core.exceptions import ValidationError
 from django.conf import settings
 
-from oauth2_provider.models import Application
+from oauth2_provider.models import get_application_model
 from oauth2_provider.settings import oauth2_settings
 
 logger = logging.getLogger(__name__)
@@ -48,24 +48,24 @@ class DynamicClientRegistrationView(View):
 
     # Supported grant types mapping (RFC 7591 compliant)
     GRANT_TYPE_MAPPING = {
-        "authorization_code": Application.GRANT_AUTHORIZATION_CODE,
-        "implicit": Application.GRANT_IMPLICIT,
-        "password": Application.GRANT_PASSWORD,
-        "client_credentials": Application.GRANT_CLIENT_CREDENTIALS,
-        "refresh_token": Application.GRANT_AUTHORIZATION_CODE,  # Refresh tokens work with auth code flow
-        "urn:ietf:params:oauth:grant-type:jwt-bearer": Application.GRANT_CLIENT_CREDENTIALS,
-        "urn:ietf:params:oauth:grant-type:saml2-bearer": Application.GRANT_CLIENT_CREDENTIALS,
+        "authorization_code": get_application_model().GRANT_AUTHORIZATION_CODE,
+        "implicit": get_application_model().GRANT_IMPLICIT,
+        "password": get_application_model().GRANT_PASSWORD,
+        "client_credentials": get_application_model().GRANT_CLIENT_CREDENTIALS,
+        "refresh_token": get_application_model().GRANT_AUTHORIZATION_CODE,  # Refresh tokens work with auth code flow
+        "urn:ietf:params:oauth:grant-type:jwt-bearer": get_application_model().GRANT_CLIENT_CREDENTIALS,
+        "urn:ietf:params:oauth:grant-type:saml2-bearer": get_application_model().GRANT_CLIENT_CREDENTIALS,
     }
 
     # Supported response types mapping
     RESPONSE_TYPE_MAPPING = {
-        "code": Application.GRANT_AUTHORIZATION_CODE,
-        "token": Application.GRANT_IMPLICIT,
-        "id_token": Application.GRANT_OPENID_HYBRID,
-        "code id_token": Application.GRANT_OPENID_HYBRID,
-        "code token": Application.GRANT_OPENID_HYBRID,
-        "id_token token": Application.GRANT_OPENID_HYBRID,
-        "code id_token token": Application.GRANT_OPENID_HYBRID,
+        "code": get_application_model().GRANT_AUTHORIZATION_CODE,
+        "token": get_application_model().GRANT_IMPLICIT,
+        "id_token": get_application_model().GRANT_OPENID_HYBRID,
+        "code id_token": get_application_model().GRANT_OPENID_HYBRID,
+        "code token": get_application_model().GRANT_OPENID_HYBRID,
+        "id_token token": get_application_model().GRANT_OPENID_HYBRID,
+        "code id_token token": get_application_model().GRANT_OPENID_HYBRID,
     }
 
     def post(self, request):
@@ -180,19 +180,19 @@ class DynamicClientRegistrationView(View):
 
         # Client type - determine based on grant types and other factors
         if "client_credentials" in grant_types:
-            processed["client_type"] = Application.CLIENT_CONFIDENTIAL
+            processed["client_type"] = get_application_model().CLIENT_CONFIDENTIAL
         elif "implicit" in grant_types:
-            processed["client_type"] = Application.CLIENT_PUBLIC
+            processed["client_type"] = get_application_model().CLIENT_PUBLIC
         else:
             # Default to confidential for authorization_code
-            processed["client_type"] = Application.CLIENT_CONFIDENTIAL
+            processed["client_type"] = get_application_model().CLIENT_CONFIDENTIAL
 
         # Token endpoint auth method
         token_endpoint_auth_method = processed["token_endpoint_auth_method"] = metadata.get("token_endpoint_auth_method", "client_secret_basic")
         if token_endpoint_auth_method not in ALLOWED_TOKEN_ENDPOINT_AUTH_METHODS:
             raise ValidationError(f"Unsupported token_endpoint_auth_method: {token_endpoint_auth_method}")
         if token_endpoint_auth_method == "none":
-            processed["client_type"] = Application.CLIENT_PUBLIC
+            processed["client_type"] = get_application_model().CLIENT_PUBLIC
 
         # Scope (optional)
         scope = metadata.get("scope")
@@ -204,9 +204,9 @@ class DynamicClientRegistrationView(View):
 
         # Validate redirect URIs are required for certain grant types
         auth_code_grants = [
-            Application.GRANT_AUTHORIZATION_CODE,
-            Application.GRANT_IMPLICIT,
-            Application.GRANT_OPENID_HYBRID
+            get_application_model().GRANT_AUTHORIZATION_CODE,
+            get_application_model().GRANT_IMPLICIT,
+            get_application_model().GRANT_OPENID_HYBRID
         ]
 
         if (processed["authorization_grant_type"] in auth_code_grants and
@@ -228,7 +228,7 @@ class DynamicClientRegistrationView(View):
 
     def _create_application(self, metadata):
         """Create Application instance from validated metadata"""
-        application = Application.objects.create(
+        application = get_application_model().objects.create(
             name=metadata.get("name", ""),
             client_type=metadata["client_type"],
             authorization_grant_type=metadata["authorization_grant_type"],
@@ -242,7 +242,7 @@ class DynamicClientRegistrationView(View):
         """Generate successful registration response"""
         response_data = {
             "client_id": application.client_id,
-            "client_secret": application.client_secret if application.client_type == Application.CLIENT_CONFIDENTIAL else None,
+            "client_secret": application.client_secret if application.client_type == get_application_model().CLIENT_CONFIDENTIAL else None,
             "client_id_issued_at": int(application.created.timestamp()),
             "client_name": application.name,
             "redirect_uris": application.redirect_uris.split() if application.redirect_uris else [],
@@ -260,17 +260,17 @@ class DynamicClientRegistrationView(View):
         """Convert internal grant type to RFC string"""
         reverse_mapping = {v: k for k, v in self.GRANT_TYPE_MAPPING.items()}
         # Handle refresh_token special case since it maps to GRANT_AUTHORIZATION_CODE
-        if grant_type == Application.GRANT_AUTHORIZATION_CODE:
+        if grant_type == get_application_model().GRANT_AUTHORIZATION_CODE:
             return "authorization_code"  # Default to authorization_code for auth code grant
         return reverse_mapping.get(grant_type, "authorization_code")
 
     def _get_response_types(self, grant_type):
         """Get appropriate response types for grant type"""
-        if grant_type == Application.GRANT_AUTHORIZATION_CODE:
+        if grant_type == get_application_model().GRANT_AUTHORIZATION_CODE:
             return ["code"]
-        elif grant_type == Application.GRANT_IMPLICIT:
+        elif grant_type == get_application_model().GRANT_IMPLICIT:
             return ["token"]
-        elif grant_type == Application.GRANT_OPENID_HYBRID:
+        elif grant_type == get_application_model().GRANT_OPENID_HYBRID:
             return ["code id_token", "code token", "id_token token"]
         else:
             return []
